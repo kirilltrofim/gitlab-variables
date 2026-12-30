@@ -1,0 +1,36 @@
+[workspace]
+members = ["server"]
+resolver = "3"
+
+[package]
+name = "gitlab-variables"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+futures-util = "0.3"
+gitlab-variables-server = { path = "server" }
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+sys-locale = "0.3"
+tauri = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+tokio = { version = "1", features = ["rt", "sync"] }
+
+[target.'cfg(windows)'.dependencies]
+tauri-winrt-notification = "0.8"
+windows-registry = "0.6"
+
+[target.'cfg(not(windows))'.dependencies]
+tauri-plugin-notification = "2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

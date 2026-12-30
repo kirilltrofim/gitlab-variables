@@ -1,0 +1,132 @@
+# Новая версия: поднять version в src-tauri/Cargo.toml и отправить метку, например v0.1.1
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Метка совпадает с версией программы
+        run: |
+          version=$(grep -m1 '^version' src-tauri/Cargo.toml | cut -d'"' -f2)
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "::error::Метка $GITHUB_REF_NAME, а в Cargo.toml $version"; exit 1; }
+
+  test:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - os: windows-2025
+            args: --no-bundle
+            built: src-tauri/target/release/gitlab-variables.exe
+            file: gitlab-variables-windows-x64.exe
+          # старая Ubuntu: программа запустится на ней и на всех более новых
+          - os: ubuntu-22.04
+            args: --bundles appimage
+            built: src-tauri/target/release/bundle/appimage/*.AppImage
+            file: gitlab-variables-linux-x64.AppImage
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev libwebkit2gtk-4.1-dev librsvg2-dev patchelf xdg-utils
+      - run: npm ci
+      - run: npx tauri build ${{ matrix.args }}
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+      - run: |
+          mkdir out
+          cp ${{ matrix.built }} "out/${{ matrix.file }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.file }}
+          path: out/*
+          if-no-files-found: error
+
+  publish:
+    needs: [test, build]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: out
+          pattern: gitlab-variables-*-x64*
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out
+          sha256sum gitlab-variables-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "GitLab Variables ${GITHUB_REF_NAME#v}" --notes-file ../.github/release-notes.md \
+            gitlab-variables-* SHA256SUMS.txt
+
+  # Свободного Mac на GitHub можно ждать долго, поэтому релиз выходит без него, а файл добавляется позже.
+  # Если Mac так и не дали, эту часть повторит retry-macos.yml
+  macos:
+    needs: version
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:rust
+      - run: npx tauri build --target universal-apple-darwin --bundles dmg
+      - run: |
+          mkdir out
+          cp src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg out/gitlab-variables-macos.dmg
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gitlab-variables-macos.dmg
+          path: out/*
+          if-no-files-found: error
+
+  add-macos:
+    needs: [publish, macos]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: out
+          name: gitlab-variables-macos.dmg
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd out
+          gh release download "$GITHUB_REF_NAME" --pattern SHA256SUMS.txt
+          sed -i '/gitlab-variables-macos.dmg/d' SHA256SUMS.txt
+          sha256sum gitlab-variables-macos.dmg >> SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release upload "$GITHUB_REF_NAME" --clobber gitlab-variables-macos.dmg SHA256SUMS.txt

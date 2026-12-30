@@ -1,0 +1,28 @@
+# GitHub снимает задачу, если за четверть часа не нашёл свободный Mac. Тогда просим ещё раз
+name: Retry macOS
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 20
+    runs-on: ubuntu-22.04
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          # повторяем, только если Mac не дали и больше ничего не упало: настоящую ошибку повтор не исправит
+          gh api "repos/$GH_REPO/actions/runs/$RUN/jobs" > jobs.json
+          jq -r '.jobs[] | "\(.name): \(.conclusion), шагов \(.steps | length)"' jobs.json
+          if jq -e '([.jobs[] | select(.name == "macos" and .conclusion == "cancelled" and (.steps | length) == 0)] | length == 1)
+            and ([.jobs[] | select(.conclusion == "failure")] | length == 0)' jobs.json; then
+            gh run rerun "$RUN" --failed
+          fi

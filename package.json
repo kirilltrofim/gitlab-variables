@@ -1,0 +1,31 @@
+{
+  "name": "gitlab-variables",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --use-system-ca server/index.ts",
+    "demo": "node test/demo.ts",
+    "test": "node --test \"test/*.test.ts\"",
+    "check": "tsc -p .",
+    "app": "tauri build --no-bundle",
+    "app:dev": "tauri dev",
+    "test:rust": "cargo build --manifest-path src-tauri/Cargo.toml -p gitlab-variables-server --example bridge && cargo test --manifest-path src-tauri/Cargo.toml -p gitlab-variables-server --lib && node --import ./test/rust/register.ts --test \"test/*.test.ts\" && node --test \"test/rust/*.test.ts\""
+  },
+  "dependencies": {
+    "@peculiar/asn1-schema": "^3.3.0",
+    "@peculiar/x509": "^3.1.0",
+    "asn1js": "^4.1.0",
+    "pkijs": "^4.0.1",
+    "reflect-metadata": "^0.2.2"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/node": "^26.6.12",
+    "acorn": "^8.19.2",
+    "typescript": "^7.1.2"
+  }
+}
