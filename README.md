@@ -9,7 +9,6 @@
 Find it, fix it everywhere at once, then redeploy only the services it affects. A small portable desktop app: no server, no installation.
 
 [![Release](https://img.shields.io/github/v/release/kirilltrofim/gitlab-variables)](https://github.com/kirilltrofim/gitlab-variables/releases/latest)
-[![CI](https://github.com/kirilltrofim/gitlab-variables/actions/workflows/ci.yml/badge.svg)](https://github.com/kirilltrofim/gitlab-variables/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [**Windows**](https://github.com/kirilltrofim/gitlab-variables/releases/latest/download/gitlab-variables-windows-x64.exe) · [**Linux**](https://github.com/kirilltrofim/gitlab-variables/releases/latest/download/gitlab-variables-linux-x64.AppImage) · [**macOS**](https://github.com/kirilltrofim/gitlab-variables/releases/latest/download/gitlab-variables-macos.dmg)
